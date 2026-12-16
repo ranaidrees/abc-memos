@@ -8,11 +8,15 @@
 #   the change with `gh pr diff`.
 # - Every run first dismisses earlier github-actions approvals (deterministic, before the model),
 #   so an approval never outlives a cancelled, failed or skipped run.
-# - A PR that changes .github/ is never agent-approved: the model gets no `gh pr review` tool.
+# - A PR that changes .github/ (or whose file list cannot be read in full) is never
+#   agent-approved: the model gets no `gh pr review` tool. Otherwise it may approve this PR only.
+# - Strict permissions (--permission-mode default): only the listed tools run.
 name: Claude review
 on:
   pull_request_target:
-    types: [opened, synchronize, ready_for_review, reopened]
+    # 'edited' covers a PR retargeted to main after an approval elsewhere.
+    types: [opened, synchronize, ready_for_review, reopened, edited]
+    branches: [main]
 
 permissions: {}
 
@@ -63,10 +67,11 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           # A failed command stops the job, so the model never runs on an unknown file list.
-          names=$(gh pr diff "$PR" -R "$REPO" --name-only)
-          # --name-only shows a renamed file's new path only; add the old paths too.
-          renamed=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .previous_filename // empty')
-          if grep -q '^\.github/' <<< "$names"$'\n'"$renamed"; then
+          # The files API gives raw paths (new and, for renames, old); it lists at most 3000.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          listed=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | wc -l)
+          total=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
+          if [ "$listed" -ne "$total" ] || grep -q '^\.github/' <<< "$files"; then
             echo "pipeline=true" >> "$GITHUB_OUTPUT"
           else
             echo "pipeline=false" >> "$GITHUB_OUTPUT"
@@ -107,4 +112,5 @@ jobs:
             End every comment with: "Reviewed by the Claude Code reviewer on Naveed's behalf (agent review)."
           claude_args: |
             --model opus
-            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)${{ steps.files.outputs.pipeline == 'false' && ',Bash(gh pr review:*)' || '' }}"
+            --permission-mode default
+            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)${{ steps.files.outputs.pipeline == 'false' && format(',Bash(gh pr review {0} --approve:*)', github.event.pull_request.number) || '' }}"
