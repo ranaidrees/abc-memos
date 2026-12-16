@@ -9,7 +9,7 @@
 #   post a local file. The one risk left is a wrong verdict (an approval it should not give).
 # - A plain script step posts the verdict: an approval only when the model says "no faults
 #   found", the PR does not touch .github/, the file list was read in full and the diff fitted.
-# - pull_request_target: this file always comes from the base branch, so a PR cannot edit its
+# - pull_request_target: this file always comes from the default branch (main), so a PR cannot edit its
 #   own reviewer. No PR code is checked out or run.
 # - Every run first dismisses earlier agent approvals, so none outlives a cancelled or failed run.
 # - A PR touching store/migration/ is a database change: the model must give full reasoning.
@@ -18,9 +18,9 @@
 name: Claude review
 on:
   pull_request_target:
-    # 'edited' covers a PR retargeted to main after an approval elsewhere.
+    # 'edited' covers a PR retargeted (for example from develop to main) after an approval.
     types: [opened, synchronize, ready_for_review, reopened, edited]
-    branches: [main]
+    branches: [main, develop]
 
 permissions: {}
 

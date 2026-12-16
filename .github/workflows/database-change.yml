@@ -9,7 +9,7 @@ name: Database change
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   pull-requests: write
