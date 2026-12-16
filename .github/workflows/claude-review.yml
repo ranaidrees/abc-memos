@@ -27,6 +27,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The workflow's own token, so no GitHub App is needed. Comments and approvals post as
           # github-actions. Approval needs the repo setting "Allow GitHub Actions to approve pull requests".
+          # Known limit: on pull_request the prompt is read from the PR's own branch, so a PR that
+          # edits this file can change how it is reviewed. A human (or CODEOWNERS) check on
+          # .github/workflows/ changes is the guard; that is a decision for the lead, not this file.
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
@@ -45,6 +48,9 @@ jobs:
             If you find faults, do not approve. Post one top-level comment with `gh pr comment`.
             Start it with the verdict line "Verdict: faults found", then your reasons.
             End with: "Reviewed by the Claude Code reviewer on Naveed's behalf (agent review)."
+            Then check `gh pr view <PR NUMBER> --json reviews`. If github-actions has an earlier
+            APPROVED review on this PR, withdraw it so a stale approval cannot count:
+              gh pr review <PR NUMBER> --request-changes --body "Verdict: faults found. Earlier agent approval withdrawn; see the latest review comment."
           claude_args: |
             --model opus
             --allowedTools "Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
