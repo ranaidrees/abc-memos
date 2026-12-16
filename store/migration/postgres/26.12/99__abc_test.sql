@@ -1,0 +1,1 @@
+-- ABC R4.1 test of the database-change mark. Do not merge; contains no SQL statement.
