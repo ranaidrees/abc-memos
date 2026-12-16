@@ -1,5 +1,9 @@
-# ABC: mark a pull request that touches store/migration with the database-change label,
-# so the Claude reviewer gives full reasoning. No checkout; no PR code is run.
+# ABC: mark a pull request that touches store/migration with the database-change label.
+# This file only sets the mark, for people and for tooling. Telling the Claude reviewer to give
+# full reasoning on database changes belongs in claude-review.yml, which is being changed in
+# another open PR; that follow-up must have the reviewer check the changed paths itself (or run
+# this step first), because both workflows start on the same event and race.
+# No checkout; no PR code is run.
 name: Database change
 
 on:
