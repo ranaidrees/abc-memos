@@ -1,0 +1,33 @@
+# ABC: mark a pull request that touches store/migration with the database-change label,
+# so the Claude reviewer gives full reasoning. No checkout; no PR code is run.
+name: Database change
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'database-change') }}
+    steps:
+      - name: Add or remove the label
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^store/migration/' <<< "$files"; then
+            gh pr edit "$PR" -R "$REPO" --add-label database-change
+          elif [ "$HAS_LABEL" = "true" ]; then
+            gh pr edit "$PR" -R "$REPO" --remove-label database-change
+          else
+            echo "No store/migration files; nothing to do."
+          fi
