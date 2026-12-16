@@ -11,8 +11,8 @@
 # - A PR that changes .github/ (or whose file list cannot be read in full) is never
 #   agent-approved: the model gets no `gh pr review` tool. Otherwise it may approve this PR only.
 # - Strict permissions (--permission-mode default): only the listed tools run. Posting a
-#   local file with the body-file flag or dash-F is denied, and the checkout keeps no token
-#   in .git/config, so the files the reviewer can read hold no credential.
+#   local file with the body-file flag or dash-F is denied. Reading .git/ is denied too: the
+#   action writes the job token into the origin URL in .git/config (git-config.ts at v1).
 # - A PR that touches store/migration is a database change: full reasoning, whatever its size.
 name: Claude review
 on:
@@ -135,5 +135,5 @@ jobs:
           claude_args: |
             --model opus
             --permission-mode default
-            --disallowedTools "Bash(* --body-file*)" "Bash(* -F*)"
+            --disallowedTools "Bash(* --body-file*)" "Bash(* -F*)" "Read(./.git/**)" "Read(**/.git/**)"
             --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)${{ steps.files.outputs.pipeline == 'false' && format(',Bash(gh pr review {0} --approve:*)', github.event.pull_request.number) || '' }}"
