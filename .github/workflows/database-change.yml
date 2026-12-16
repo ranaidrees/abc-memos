@@ -1,14 +1,14 @@
 # ABC: mark a pull request that touches store/migration with the database-change label.
-# This file only sets the mark, for people and for tooling. Telling the Claude reviewer to give
-# full reasoning on database changes belongs in claude-review.yml, which is being changed in
-# another open PR; that follow-up must have the reviewer check the changed paths itself (or run
-# this step first), because both workflows start on the same event and race.
+# This file only sets the mark, for people and for tooling. The Claude reviewer
+# (claude-review.yml) checks the changed paths itself and gives full reasoning on database
+# changes; it does not read this label, because both workflows start on the same event.
 # No checkout; no PR code is run.
 name: Database change
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # 'edited' covers a PR retargeted to main.
+    types: [opened, synchronize, reopened, edited]
     branches: [main]
 
 permissions:
