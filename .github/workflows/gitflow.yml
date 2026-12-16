@@ -1,0 +1,34 @@
+# ABC: Git flow guard (G1). A pull request into main must come from a release/* or hotfix/*
+# branch. Feature work goes to develop first. This is a check, not a branch rule: whether main
+# gets a required rule is the owner's decision. No checkout; no PR code is run. Branch names
+# reach the script only through env, never through the script text.
+# No branches filter on purpose: a PR opened into main by mistake goes red, and when it is
+# retargeted to develop the 'edited' run turns the same head commit green again.
+name: Git flow
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only release/* or hotfix/* may merge into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Into '$BASE_REF', not main: nothing to check."
+            exit 0
+          fi
+          case "$HEAD_REF" in
+            release/*|hotfix/*)
+              echo "Head branch '$HEAD_REF' may merge into main." ;;
+            *)
+              echo "::error title=Git flow::Head branch '$HEAD_REF' may not merge into main. Open the PR into develop, or use a release/* or hotfix/* branch."
+              exit 1 ;;
+          esac
