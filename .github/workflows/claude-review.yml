@@ -117,11 +117,18 @@ jobs:
             cat "$d/about"; echo; echo "DIFF:"; cat "$d/diff"
             echo "===== PULL REQUEST END ====="
           } > "$d/prompt"
+          rc=0
           claude -p "Review the pull request given on standard input." \
             --tools "" --disallowedTools "mcp__*" --strict-mcp-config \
             --model opus --output-format json --json-schema "$schema" \
-            < "$d/prompt" > "$d/answer.json"
-          jq -e '.structured_output.verdict and .structured_output.reasons' "$d/answer.json" > /dev/null
+            < "$d/prompt" > "$d/answer.json" || rc=$?
+          if ! jq -e '.structured_output.verdict and .structured_output.reasons' "$d/answer.json" > /dev/null 2>&1; then
+            # Say why, without the model's own text: the CLI's exit code and its run summary.
+            echo "::error::The reviewer gave no valid answer (claude exit code $rc)."
+            jq -c '{type, subtype, is_error, num_turns, stop_reason, duration_ms, errors}' "$d/answer.json" 2>/dev/null \
+              || { echo "Not JSON. First 300 bytes:"; head -c 300 "$d/answer.json"; echo; }
+            exit 1
+          fi
           jq -r '.structured_output.verdict' "$d/answer.json" > "$d/verdict"
           jq -r '.structured_output.reasons' "$d/answer.json" > "$d/reasons"
           echo "verdict=$(cat "$d/verdict")"
