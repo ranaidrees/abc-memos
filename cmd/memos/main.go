@@ -349,3 +349,5 @@ func legacySecretsFiles(dir string) []string {
 	}
 	return files
 }
+
+// ABC: pipeline test
