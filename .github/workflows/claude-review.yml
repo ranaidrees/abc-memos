@@ -25,7 +25,8 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The workflow's own token, so no GitHub App is needed. Comments post as github-actions.
+          # The workflow's own token, so no GitHub App is needed. Comments and approvals post as
+          # github-actions. Approval needs the repo setting "Allow GitHub Actions to approve pull requests".
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
@@ -33,10 +34,17 @@ jobs:
 
             You are the reviewer for this pull request. The branch is checked out.
             Report real faults only: something wrong, unsafe or missing. Leave style alone.
-            Post one top-level comment with `gh pr comment`. Start it with a verdict line,
-            "Verdict: no faults found" or "Verdict: faults found", then your reasons:
-            short for a simple change, full reasoning for a medium or complex one.
+            Give your reasons: short for a simple change, full reasoning for a medium or complex one.
+
+            If you find no faults, approve the pull request (do not also post a comment):
+              gh pr review <PR NUMBER> --approve --body "<body>"
+            The body starts with this line, exactly:
+              Verdict: no faults found. Agent-approved on Naveed's behalf (the Claude Code reviewer, not a person).
+            followed by your reasons.
+
+            If you find faults, do not approve. Post one top-level comment with `gh pr comment`.
+            Start it with the verdict line "Verdict: faults found", then your reasons.
             End with: "Reviewed by the Claude Code reviewer on Naveed's behalf (agent review)."
           claude_args: |
             --model opus
-            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --allowedTools "Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
