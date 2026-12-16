@@ -62,7 +62,9 @@ jobs:
           case "${{ matrix.test-group }}" in
             store)
               # Run all database targets (SQLite, MySQL, MariaDB, PostgreSQL).
-              DRIVER= go test -v -coverprofile=coverage.out -covermode=atomic ./store/...
+              # ABC: pull requests test the store on Postgres only (ABC's database);
+              # main still runs every driver (sqlite, mysql, mariadb, postgres).
+              DRIVER="${{ github.event_name == 'pull_request' && 'postgres' || '' }}" go test -v -coverprofile=coverage.out -covermode=atomic ./store/...
               ;;
             server)
               # Includes ./server/test, which boots the real server via
