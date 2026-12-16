@@ -13,6 +13,8 @@
 #   own reviewer. No PR code is checked out or run.
 # - Every run first dismisses earlier agent approvals, so none outlives a cancelled or failed run.
 # - A PR touching store/migration/ is a database change: the model must give full reasoning.
+# - The approval is pinned to the head commit that was read; binary changes and CODEOWNERS
+#   changes are never agent-approved; a PR that cannot be read gets a comment, not silence.
 name: Claude review
 on:
   pull_request_target:
@@ -66,22 +68,27 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pr"; mkdir -p "$d"
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
           # File list: raw paths, new and old for renames. It lists at most 3000 files.
           gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$d/paths"
           listed=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | wc -l)
           total=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
-          pipeline=false; database=false; complete=true
+          pipeline=false; database=false; complete=true; binary=false
           [ "$listed" -eq "$total" ] || complete=false
-          grep -q '^\.github/' "$d/paths" && pipeline=true
+          grep -Eq '^(\.github/|CODEOWNERS$|docs/CODEOWNERS$)' "$d/paths" && pipeline=true
           grep -q '^store/migration/' "$d/paths" && database=true
           gh pr view "$PR" -R "$REPO" --json title,body --jq '"TITLE: " + .title + "\n\nDESCRIPTION:\n" + (.body // "")' > "$d/about"
           gh pr diff "$PR" -R "$REPO" > "$d/diff"
+          grep -q '^Binary files ' "$d/diff" && binary=true
+          # The head must not have moved while reading; a new push starts a new run anyway.
+          [ "$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)" = "$head" ] || { echo "Head moved while reading"; exit 1; }
           size=$(wc -c < "$d/diff")
           fits=true; [ "$size" -le 400000 ] || fits=false
           echo "pipeline=$pipeline database=$database complete=$complete diff_bytes=$size fits=$fits"
           {
             echo "pipeline=$pipeline"; echo "database=$database"
             echo "complete=$complete"; echo "fits=$fits"
+            echo "binary=$binary"; echo "head=$head"
           } >> "$GITHUB_OUTPUT"
 
       - name: Ask the reviewer (no tools, no GitHub token)
@@ -120,7 +127,7 @@ jobs:
           echo "verdict=$(cat "$d/verdict")"
 
       - name: Post the verdict (script, job token)
-        if: always() && steps.pr.outcome == 'success'
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -130,17 +137,26 @@ jobs:
           COMPLETE: ${{ steps.pr.outputs.complete }}
           FITS: ${{ steps.pr.outputs.fits }}
           MODEL_OK: ${{ steps.model.outcome == 'success' }}
+          READ_OK: ${{ steps.pr.outcome == 'success' }}
+          BINARY: ${{ steps.pr.outputs.binary }}
+          HEAD: ${{ steps.pr.outputs.head }}
         run: |
           set -euo pipefail
-          d="$RUNNER_TEMP/pr"; body="$d/body.md"
+          d="$RUNNER_TEMP/pr"; mkdir -p "$d"; body="$d/body.md"
+          if [ "$READ_OK" != "true" ]; then
+            printf '%s\n\n%s\n' "Verdict: not reviewed. The pull request could not be read in full (too large, or it changed while being read). Not approved; a person must review it, or push again." \
+              "Reviewed by the Claude Code reviewer on Naveed's behalf (agent review)." > "$body"
+            gh pr comment "$PR" -R "$REPO" --body-file "$body"
+            exit 1
+          fi
           verdict="no answer"; reasons=""
           if [ "$MODEL_OK" = "true" ]; then
             verdict=$(cat "$d/verdict")
             # The model's text, made safe to post: no @-mentions (they would notify people), capped length.
-            reasons=$(sed 's/@/@\xe2\x80\x8b/g' "$d/reasons" | head -c 50000)
+            reasons=$(sed -e 's/@/@\xe2\x80\x8b/g' -e 's/&#0*64;/(at)/gI' -e 's/&#x0*40;/(at)/gI' -e 's/&commat;/(at)/gI' "$d/reasons" | head -c 50000)
           fi
           approve=false
-          [ "$verdict" = "no faults found" ] && [ "$PIPELINE" = "false" ] && [ "$COMPLETE" = "true" ] && approve=true
+          [ "$verdict" = "no faults found" ] && [ "$PIPELINE" = "false" ] && [ "$COMPLETE" = "true" ] && [ "$BINARY" = "false" ] && approve=true
           {
             if [ "$MODEL_OK" != "true" ]; then
               if [ "$FITS" != "true" ]; then
@@ -155,13 +171,14 @@ jobs:
             fi
             [ "$PIPELINE" = "true" ] && echo "Pipeline change: not agent-approved; merged by the lead after a fresh review."
             [ "$COMPLETE" != "true" ] && echo "File list not read in full: not agent-approved."
+            [ "$BINARY" = "true" ] && echo "Binary file changed: the reviewer cannot see it, so not agent-approved."
             [ "$DATABASE" = "true" ] && echo "Database change (store/migration/): full reasoning below."
             echo
             [ -n "$reasons" ] && printf '%s\n\n' "$reasons"
             echo "Reviewed by the Claude Code reviewer on Naveed's behalf (agent review). The model had no tools; this comment was posted by a fixed script."
           } > "$body"
           if [ "$approve" = "true" ]; then
-            gh pr review "$PR" -R "$REPO" --approve --body-file "$body"
+            gh api -X POST "repos/$REPO/pulls/$PR/reviews" -f commit_id="$HEAD" -f event=APPROVE -F body=@"$body" > /dev/null
           else
             gh pr comment "$PR" -R "$REPO" --body-file "$body"
           fi
