@@ -1,0 +1,16 @@
+# ABC: secrets and file-system scan on every pull request to main and every push to main.
+# Calls the shared reusable workflow; report only on first use.
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    uses: ranaidrees/abc-ci-templates/.github/workflows/security-scan.yml@main
