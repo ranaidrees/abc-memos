@@ -1,0 +1,8 @@
+# ABC: Trivy starting list, risk accepted 2026-12-16.
+# Vulnerabilities found on first use of the shared security scan (abc-memos run 49688448167).
+# Each id here is accepted; remove a line once the dependency is upgraded.
+CVE-2023-36308
+CVE-2026-116591
+CVE-2026-128085
+CVE-2026-97044
+CVE-2026-97047
