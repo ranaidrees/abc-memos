@@ -11,7 +11,8 @@
 # - A PR that changes .github/ (or whose file list cannot be read in full) is never
 #   agent-approved: the model gets no `gh pr review` tool. Otherwise it may approve this PR only.
 # - Strict permissions (--permission-mode default): only the listed tools run. Posting a
-#   local file (--body-file, -F) is denied, so a steered run cannot publish one.
+#   local file with the body-file flag or dash-F is denied, and the checkout keeps no token
+#   in .git/config, so the files the reviewer can read hold no credential.
 # - A PR that touches store/migration is a database change: full reasoning, whatever its size.
 name: Claude review
 on:
@@ -60,6 +61,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Pipeline or database change?
         id: files
@@ -104,8 +106,9 @@ jobs:
             Report real faults only: something wrong, unsafe or missing. Leave style alone.
             Give your reasons: short for a simple change, full reasoning for a medium or complex one.
             Pass text with --body only, never with --body-file or -F. Those two flag strings are
-            denied anywhere in a command, the text you post included, so in your text describe them
-            in words ("the body-file flag", "dash-F") and never write them literally.
+            denied anywhere in a command, the text you post included. So never write a space
+            followed by -F, or the body-file flag, anywhere in your text, code quotes included;
+            describe them in words ("the body-file flag", "dash-F").
 
             If DATABASE CHANGE is true, the PR touches store/migration: a database change. Give full
             reasoning whatever its size, under the heading "Database change", covering: what it does
